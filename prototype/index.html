@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F1E8D9">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23F4E7D2'/%3E%3Cellipse cx='32' cy='38' rx='15' ry='18' fill='%23E8A24B'/%3E%3Ccircle cx='26' cy='35' r='3.4' fill='none' stroke='%23FFF8EA' stroke-width='2'/%3E%3Ccircle cx='38' cy='35' r='3.4' fill='none' stroke='%23FFF8EA' stroke-width='2'/%3E%3C/svg%3E">
+<title>用药精灵 · 小安</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div class="edge-glow" aria-hidden="true"></div>
+
+<!-- 全局 SVG 定义：小安的材质与光效 -->
+<svg class="svg-defs" aria-hidden="true" focusable="false">
+  <defs>
+    <radialGradient id="xa-body" cx="34%" cy="26%" r="82%">
+      <stop offset="0%" stop-color="#FFDCA8" stop-opacity=".99"/>
+      <stop offset="52%" stop-color="#EFAE5E" stop-opacity=".97"/>
+      <stop offset="100%" stop-color="#C4762A" stop-opacity=".99"/>
+    </radialGradient>
+    <radialGradient id="xa-core" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFF9EC" stop-opacity=".95"/>
+      <stop offset="40%" stop-color="#FFD98F" stop-opacity=".75"/>
+      <stop offset="100%" stop-color="#FFC978" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="xa-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFE8BE" stop-opacity=".9"/>
+      <stop offset="100%" stop-color="#FFE8BE" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="xa-hat" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F8CB87"/>
+      <stop offset="100%" stop-color="#D08A39"/>
+    </linearGradient>
+    <filter id="xa-blur" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="5"/>
+    </filter>
+    <filter id="xa-soft" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="4"/>
+    </filter>
+    <filter id="xa-grain">
+      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" result="n"/>
+      <feColorMatrix in="n" type="saturate" values="0"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.18"/></feComponentTransfer>
+      <feComposite operator="in" in2="SourceGraphic"/>
+    </filter>
+    <symbol id="i-scan" viewBox="0 0 24 24">
+      <path d="M4 9V6.5A2.5 2.5 0 0 1 6.5 4H9M15 4h2.5A2.5 2.5 0 0 1 20 6.5V9M20 15v2.5a2.5 2.5 0 0 1-2.5 2.5H15M9 20H6.5A2.5 2.5 0 0 1 4 17.5V15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/>
+    </symbol>
+    <symbol id="i-pill" viewBox="0 0 24 24">
+      <rect x="3.5" y="8.5" width="17" height="7" rx="3.5" transform="rotate(-35 12 12)" fill="none" stroke="currentColor" stroke-width="1.8"/>
+      <path d="M9.4 9.1l5.4 5.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24">
+      <path d="M6.2 3.8h2.3l1.4 3.6-1.8 1.3a12 12 0 0 0 5.2 5.2l1.3-1.8 3.6 1.4v2.3a2.4 2.4 0 0 1-2.6 2.4C10.6 17.6 6.4 13.4 5.8 7.4A2.4 2.4 0 0 1 6.2 3.8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-back" viewBox="0 0 24 24">
+      <path d="M14.5 5.5L8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+  </defs>
+</svg>
+
+<template id="tpl-xiaoan">
+  <svg class="xiaoan__svg" viewBox="0 0 200 250" aria-hidden="true">
+    <ellipse class="xiaoan__shadow" cx="100" cy="232" rx="52" ry="9" fill="#3A3128" opacity=".16" filter="url(#xa-blur)"/>
+    <g class="xiaoan__body">
+      <path d="M100 44 C131 44 149 84 151 130 C153 184 131 214 100 214 C69 214 47 184 49 130 C51 84 69 44 100 44 Z" fill="url(#xa-body)"/>
+      <path d="M100 44 C131 44 149 84 151 130 C153 184 131 214 100 214 C69 214 47 184 49 130 C51 84 69 44 100 44 Z" fill="#7A4A14" opacity=".05" filter="url(#xa-grain)"/>
+      <ellipse cx="78" cy="96" rx="24" ry="34" fill="#FFF6E8" opacity=".26" filter="url(#xa-soft)"/>
+      <path d="M140 72 C151 102 152 152 138 190" stroke="#FFF3DC" stroke-opacity=".3" stroke-width="4" fill="none" stroke-linecap="round"/>
+      <g class="xiaoan__hands">
+        <path d="M68 168 C61 178 58 185 58 190" stroke="#E4A052" stroke-width="8" fill="none" stroke-linecap="round"/>
+        <path d="M132 168 C139 178 142 185 142 190" stroke="#E4A052" stroke-width="8" fill="none" stroke-linecap="round"/>
+        <ellipse cx="100" cy="207" rx="38" ry="5" fill="#7A4A14" opacity=".08"/>
+        <rect x="54" y="190" width="92" height="13" rx="6.5" fill="#FFFCF4" stroke="#E0D2B8" stroke-width="1"/>
+        <rect x="57.5" y="193" width="85" height="7" rx="3.5" fill="#F4EBD9" opacity=".85"/>
+        <path d="M84 191v11M100 191v11M116 191v11" stroke="#E9DEC9" stroke-width="1.1"/>
+        <ellipse cx="58" cy="193" rx="6" ry="5" fill="#F3E7D3"/>
+        <ellipse cx="142" cy="193" rx="6" ry="5" fill="#F3E7D3"/>
+      </g>
+      <g class="xiaoan__hat">
+        <path d="M61 54 C61 29 81 19 100 19 C119 19 139 29 139 54 Z" fill="url(#xa-hat)"/>
+        <ellipse cx="100" cy="54" rx="47" ry="10.5" fill="#D89440"/>
+        <ellipse cx="100" cy="52" rx="47" ry="9.5" fill="#F2BC6C"/>
+        <g stroke="#8A5A17" stroke-opacity=".42" stroke-width="2" stroke-linecap="round">
+          <path d="M77 47v9M100 46v11M123 47v9"/>
+        </g>
+      </g>
+      <g class="xiaoan__eyes">
+        <circle cx="82" cy="118" r="16" fill="url(#xa-glow)"/>
+        <circle cx="118" cy="118" r="16" fill="url(#xa-glow)"/>
+        <circle cx="82" cy="118" r="8.5" fill="none" stroke="#FFF8EA" stroke-width="3"/>
+        <circle cx="118" cy="118" r="8.5" fill="none" stroke="#FFF8EA" stroke-width="3"/>
+        <circle cx="82" cy="118" r="2" fill="#FFFDF5"/>
+        <circle cx="118" cy="118" r="2" fill="#FFFDF5"/>
+      </g>
+      <g class="xiaoan__core">
+        <ellipse cx="100" cy="158" rx="19" ry="23" fill="url(#xa-core)" opacity=".6"/>
+        <ellipse cx="100" cy="158" rx="6" ry="9" fill="#FFF9EC" opacity=".9"/>
+      </g>
+    </g>
+  </svg>
+</template>
+
+<div class="app">
+  <header class="appbar">
+    <button class="appbar__back" id="btn-back" aria-label="返回" hidden>
+      <svg class="icon"><use href="#i-back"/></svg>
+    </button>
+    <h1 class="appbar__title" id="appbar-title">用药精灵</h1>
+    <span class="appbar__chip">P0 演示</span>
+  </header>
+
+  <main class="screens">
+
+    <!-- 首页 -->
+    <section class="screen is-active" data-screen="home">
+      <div class="home">
+        <div class="home__greet">
+          <p class="home__date" id="today-label">12月14日 星期日</p>
+          <h2 class="home__title">早上好</h2>
+          <p class="home__sub">今天还有一顿药没吃</p>
+        </div>
+
+        <div class="home__scene">
+          <img class="home__bg" src="assets/tabletop.jpg" alt="窗边的木桌">
+          <div class="home__stage">
+            <div class="hero-box" aria-hidden="true">
+              <div class="hero-box__top"></div>
+              <div class="hero-box__side"></div>
+              <div class="hero-box__front">
+                <span class="hero-box__brand">安心制药</span>
+                <span class="hero-box__name">苯磺酸<br>氨氯地平片</span>
+                <span class="hero-box__spec">5mg × 28片</span>
+              </div>
+            </div>
+            <div class="xiaoan xiaoan--hero" data-xiaoan></div>
+          </div>
+        </div>
+
+        <div class="home__actions">
+          <button class="action action--primary" id="btn-scan-home">
+            <span class="action__icon"><svg class="icon"><use href="#i-scan"/></svg></span>
+            <span class="action__text">
+              <span class="action__label">扫药盒</span>
+              <span class="action__sub">举起药盒，我读给您听</span>
+            </span>
+          </button>
+          <div class="home__row">
+            <button class="action action--small" id="btn-meds">
+              <span class="action__icon"><svg class="icon"><use href="#i-pill"/></svg></span>
+              <span class="action__text">
+                <span class="action__label">今天的药</span>
+                <span class="action__sub">还有 1 次</span>
+              </span>
+            </button>
+            <button class="action action--small" id="btn-family">
+              <span class="action__icon"><svg class="icon"><use href="#i-phone"/></svg></span>
+              <span class="action__text">
+                <span class="action__label">找家人</span>
+                <span class="action__sub">按一下说话</span>
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <p class="page-hint">举起药盒对准手机，我会告诉您怎么吃</p>
+      </div>
+    </section>
+
+    <!-- 扫描 -->
+    <section class="screen" data-screen="scan">
+      <div class="scan" id="scan-root">
+        <div class="scan__view">
+          <img class="scan__bg" id="scan-bg" src="assets/tabletop.jpg" alt="">
+          <video class="scan__video" id="scan-video" playsinline muted hidden></video>
+          <div class="scan__shade"></div>
+
+          <p class="scan__ask" id="scan-ask">把药盒放进框里，正面朝上</p>
+
+          <div class="viewfinder">
+            <div class="viewfinder__frame"></div>
+            <span class="vf-corner vf-corner--tl"></span>
+            <span class="vf-corner vf-corner--tr"></span>
+            <span class="vf-corner vf-corner--bl"></span>
+            <span class="vf-corner vf-corner--br"></span>
+            <div class="scan-box-wrap" id="scan-box-wrap"></div>
+            <div class="scan__sweep"></div>
+          </div>
+
+          <div class="xiaoan xiaoan--scan scan__xiaoan" id="scan-xiaoan" data-xiaoan></div>
+        </div>
+
+        <div class="scan__foot">
+          <button class="btn btn--primary" id="btn-scan">开始扫描</button>
+          <p class="page-hint">对准药盒正面，我会读出用法用量</p>
+          <div class="demo-links">
+            <button class="link-demo" id="btn-switch-med">演示：换一种药</button>
+            <button class="link-demo" id="btn-camera" hidden>试试摄像头</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 立体用药卡片 -->
+    <section class="screen" data-screen="card">
+      <div class="cardpage" id="card-page">
+        <div class="cardpage__head">
+          <h2 class="cardpage__name" id="card-name">苯磺酸氨氯地平片</h2>
+          <p class="cardpage__spec" id="card-spec">5mg × 28片 · 降压药</p>
+        </div>
+
+        <div class="stage">
+          <div class="stage__shadow"></div>
+          <div class="box3d-wrap" id="box-wrap"></div>
+          <p class="stage__hint" id="stage-hint">点药盒可以翻过来</p>
+        </div>
+
+        <div class="dose-card" id="dose-card">
+          <div class="dose-main">
+            <span class="dose-k">一次</span>
+            <span class="dose-num" id="dose-once">1</span>
+            <span class="dose-u">片</span>
+            <span class="dose-dot"></span>
+            <span class="dose-k">一天</span>
+            <span class="dose-num" id="dose-freq">1</span>
+            <span class="dose-u">次</span>
+          </div>
+          <div class="dose-time" id="dose-time">早上饭后</div>
+          <div class="dose-max" id="dose-max">一天最多 2 片</div>
+        </div>
+
+        <div class="notes" id="notes"></div>
+
+        <div class="card-actions">
+          <button class="btn btn--ghost" id="btn-replay">再读一遍</button>
+          <button class="btn btn--ghost" id="btn-when">什么时候吃</button>
+          <button class="btn btn--primary" id="btn-save">记下来</button>
+        </div>
+
+        <p class="source" id="source">信息来自国家药监局说明书 · 更新于 2026-11 · 演示数据，以说明书和医嘱为准</p>
+      </div>
+    </section>
+
+    <!-- 今天的药 -->
+    <section class="screen" data-screen="meds">
+      <div class="meds">
+        <h2 class="page-title">今天的药</h2>
+        <p class="page-sub">早上 7:00 · 已确认</p>
+
+        <div class="med-card">
+          <img class="med-card__thumb" src="assets/pills.jpg" alt="药片与温水">
+          <div class="med-card__body">
+            <p class="med-card__name">苯磺酸氨氯地平片</p>
+            <p class="med-card__meta">5mg · 一次 1 片 · 饭后</p>
+          </div>
+          <span class="med-card__state">已吃</span>
+        </div>
+
+        <p class="page-sub page-sub--gap">晚上 19:00 · 待吃</p>
+        <div class="med-card med-card--pending">
+          <img class="med-card__thumb" src="assets/pills.jpg" alt="药片与温水">
+          <div class="med-card__body">
+            <p class="med-card__name">阿司匹林肠溶片</p>
+            <p class="med-card__meta">100mg · 一次 1 片 · 饭后</p>
+          </div>
+          <span class="med-card__state med-card__state--wait">待吃</span>
+        </div>
+
+        <button class="btn btn--soft" id="btn-demo-reminder">演示一次提醒</button>
+        <p class="page-hint">到时间我会轻声提醒您，不会一直响</p>
+
+        <button class="confirm-card" id="btn-scan-confirm">
+          <span class="confirm-card__icon"><svg class="icon"><use href="#i-scan"/></svg></span>
+          <span class="confirm-card__text">
+            <span class="confirm-card__title">吃完药，扫一下药盒</span>
+            <span class="confirm-card__sub">我就知道您吃了，不用点小按钮</span>
+          </span>
+        </button>
+      </div>
+    </section>
+
+    <!-- 找家人 -->
+    <section class="screen" data-screen="family">
+      <div class="family">
+        <h2 class="page-title">找家人</h2>
+        <div class="family__avatar">梅</div>
+        <p class="family__name">女儿 小梅</p>
+        <p class="page-sub">按一下就能和家里人说话</p>
+        <button class="btn btn--primary btn--round" id="btn-call">给女儿打电话</button>
+        <p class="page-hint">电话接通前，我不会说别的</p>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- 确认保存 -->
+<div class="sheet" id="sheet" hidden>
+  <div class="sheet__panel">
+    <p class="sheet__q">要记成每天早上七点吗？</p>
+    <div class="sheet__times" id="sheet-times">
+      <button class="time-chip" data-time="6:30">6:30</button>
+      <button class="time-chip is-on" data-time="7:00">7:00</button>
+      <button class="time-chip" data-time="7:30">7:30</button>
+    </div>
+    <button class="btn btn--primary" id="btn-confirm-yes">对，就七点</button>
+    <button class="btn btn--text" id="btn-confirm-no">先不用</button>
+  </div>
+</div>
+
+<!-- 轻提醒 -->
+<div class="reminder" id="reminder" hidden>
+  <div class="reminder__panel">
+    <div class="xiaoan xiaoan--reminder" id="reminder-xiaoan" data-xiaoan></div>
+    <p class="reminder__time">早上 7:00</p>
+    <p class="reminder__text" id="reminder-text">该吃降压药了，<br>一片，温水送服。</p>
+    <div class="reminder__actions">
+      <button class="btn btn--ghost" id="btn-later">晚点再说</button>
+      <button class="btn btn--primary" id="btn-took">我吃了</button>
+    </div>
+    <p class="reminder__note" id="reminder-note">演示版节奏已压缩</p>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>
