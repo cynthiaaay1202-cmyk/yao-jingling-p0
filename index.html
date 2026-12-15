@@ -4,11 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#E8F2F0">
+<meta name="app-version" content="0.3.0">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23E2F2EF'/%3E%3Crect x='20' y='11' width='24' height='42' rx='12' fill='%23FFFFFF'/%3E%3Cpath d='M20 34h24v7a12 12 0 0 1-12 12 12 12 0 0 1-12-12z' fill='%235BC8BE'/%3E%3Ccircle cx='28' cy='27' r='2.2' fill='%23243432'/%3E%3Ccircle cx='36' cy='27' r='2.2' fill='%23243432'/%3E%3Cpath d='M29 32q3 2.4 6 0' stroke='%23243432' stroke-width='1.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
 <title>用药精灵 · 小安</title>
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=0.3.0">
 </head>
 <body>
 
@@ -198,8 +199,8 @@
           <button class="action action--primary" id="btn-scan-home">
             <span class="action__icon"><svg class="icon"><use href="#i-scan"/></svg></span>
             <span class="action__text">
-              <span class="action__label">扫药盒</span>
-              <span class="action__sub">举起药盒，我读给您听</span>
+              <span class="action__label">扫二维码</span>
+              <span class="action__sub">对准药盒上的码，看立体说明</span>
             </span>
           </button>
           <div class="home__row">
@@ -220,7 +221,7 @@
           </div>
         </div>
 
-        <p class="page-hint">举起药盒对准手机，我会告诉您怎么吃</p>
+        <p class="page-hint">打开相机，扫描已经收录的药盒二维码。</p>
       </div>
     </section>
 
@@ -228,11 +229,12 @@
     <section class="screen" data-screen="scan">
       <div class="scan" id="scan-root">
         <div class="scan__view">
-          <img class="scan__bg" id="scan-bg" src="assets/tabletop.jpg" alt="">
-          <video class="scan__video" id="scan-video" playsinline muted hidden></video>
+          <div class="scan__feed" id="scan-feed">
+            <video class="scan__video" id="scan-video" autoplay playsinline muted hidden></video>
+          </div>
           <div class="scan__shade"></div>
 
-          <p class="scan__ask" id="scan-ask">把药盒放进框里，正面朝上</p>
+          <p class="scan__ask">把二维码放进框里</p>
 
           <div class="viewfinder">
             <div class="viewfinder__frame"></div>
@@ -240,7 +242,6 @@
             <span class="vf-corner vf-corner--tr"></span>
             <span class="vf-corner vf-corner--bl"></span>
             <span class="vf-corner vf-corner--br"></span>
-            <div class="scan-box-wrap" id="scan-box-wrap"></div>
             <div class="scan__sweep"></div>
           </div>
 
@@ -248,11 +249,12 @@
         </div>
 
         <div class="scan__foot">
-          <button class="btn btn--primary" id="btn-scan">开始扫描</button>
-          <p class="page-hint">对准药盒正面，我会读出用法用量</p>
+          <p class="scan__status" id="scan-status" role="status">点「打开相机」开始扫码。</p>
+          <button class="btn btn--primary" id="btn-scan">打开相机</button>
+          <button class="btn btn--ghost" id="btn-scan-photo">从相册扫码</button>
+          <input id="scan-photo" type="file" accept="image/*" hidden>
           <div class="demo-links">
-            <button class="link-demo" id="btn-switch-med">演示：换一种药</button>
-            <button class="link-demo" id="btn-camera" hidden>试试摄像头</button>
+            <a class="link-demo" href="qr-samples.html" target="_blank" rel="noopener">打开演示二维码（新页面）</a>
           </div>
         </div>
       </div>
@@ -262,15 +264,26 @@
     <section class="screen" data-screen="card">
       <div class="cardpage" id="card-page">
         <div class="cardpage__head">
-          <h2 class="cardpage__name" id="card-name">苯磺酸氨氯地平片</h2>
+          <p class="cardpage__demo">演示资料，不可作为实际用药依据</p>
+          <h2 class="cardpage__name" id="card-name" tabindex="-1">苯磺酸氨氯地平片</h2>
           <p class="cardpage__spec" id="card-spec">5mg × 28片 · 降压药</p>
         </div>
 
         <div class="stage">
+          <div class="stage__feed" id="ar-feed"></div>
           <div class="stage__shadow"></div>
           <div class="box3d-wrap" id="box-wrap"></div>
-          <p class="stage__hint" id="stage-hint">点药盒可以翻过来</p>
         </div>
+        <p class="stage__hint" id="stage-hint" role="status">3D 模式 · 可拖动药盒</p>
+        <div class="ar-controls">
+          <button class="btn btn--ghost" id="btn-ar" hidden>切到静态 3D</button>
+          <button class="btn btn--ghost" id="btn-flip" aria-pressed="false">翻看药盒背面</button>
+        </div>
+        <div class="guide" id="guide" aria-live="polite" hidden>
+          <p class="guide__title" id="guide-title"></p>
+          <p id="guide-text"></p>
+        </div>
+        <button class="btn btn--primary" id="btn-guide" aria-controls="guide">逐步看说明</button>
 
         <div class="dose-card" id="dose-card">
           <div class="dose-main">
@@ -289,12 +302,11 @@
         <div class="notes" id="notes"></div>
 
         <div class="card-actions">
-          <button class="btn btn--ghost" id="btn-replay">再读一遍</button>
-          <button class="btn btn--ghost" id="btn-when">什么时候吃</button>
-          <button class="btn btn--primary" id="btn-save">记下来</button>
+          <button class="btn btn--ghost" id="btn-replay">听说明</button>
         </div>
 
-        <p class="source" id="source">信息来自国家药监局说明书 · 更新于 2026-11 · 演示数据，以说明书和医嘱为准</p>
+        <p class="source" id="source">原型演示数据。实际用药请核对随盒说明书及医嘱。</p>
+        <button class="btn btn--ghost" id="btn-scan-again">再扫一个二维码</button>
       </div>
     </section>
 
@@ -329,8 +341,8 @@
         <button class="confirm-card" id="btn-scan-confirm">
           <span class="confirm-card__icon"><svg class="icon"><use href="#i-scan"/></svg></span>
           <span class="confirm-card__text">
-            <span class="confirm-card__title">吃完药，扫一下药盒</span>
-            <span class="confirm-card__sub">我就知道您吃了，不用点小按钮</span>
+            <span class="confirm-card__title">扫二维码，看药品说明</span>
+            <span class="confirm-card__sub">对准药盒二维码即可查看</span>
           </span>
         </button>
       </div>
@@ -351,20 +363,6 @@
   </main>
 </div>
 
-<!-- 确认保存 -->
-<div class="sheet" id="sheet" hidden>
-  <div class="sheet__panel">
-    <p class="sheet__q">要记成每天早上七点吗？</p>
-    <div class="sheet__times" id="sheet-times">
-      <button class="time-chip" data-time="6:30">6:30</button>
-      <button class="time-chip is-on" data-time="7:00">7:00</button>
-      <button class="time-chip" data-time="7:30">7:30</button>
-    </div>
-    <button class="btn btn--primary" id="btn-confirm-yes">对，就七点</button>
-    <button class="btn btn--text" id="btn-confirm-no">先不用</button>
-  </div>
-</div>
-
 <!-- 轻提醒 -->
 <div class="reminder" id="reminder" hidden>
   <div class="reminder__panel">
@@ -381,6 +379,7 @@
 
 <div class="toast" id="toast" hidden></div>
 
-<script src="app.js"></script>
+<script src="vendor/jsQR.js"></script>
+<script src="app.js?v=0.3.0"></script>
 </body>
 </html>
