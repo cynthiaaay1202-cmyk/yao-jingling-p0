@@ -366,7 +366,7 @@ body::after {
   background: #223432;
   box-shadow: 0 14px 30px rgba(22, 64, 60, .2);
 }
-.scan__feed, .stage__feed, .scan__video {
+.scan__feed, .scan__video {
   position: absolute; inset: 0;
   width: 100%; height: 100%;
 }
@@ -374,7 +374,6 @@ body::after {
   object-fit: cover;
   object-position: center;
 }
-.stage__feed .scan__video { object-fit: contain; }
 .scan__shade {
   position: absolute; inset: 0;
   background: radial-gradient(80% 62% at 50% 44%, rgba(0, 0, 0, 0) 34%, rgba(6, 26, 24, .38) 100%);
@@ -391,7 +390,9 @@ body::after {
   backdrop-filter: blur(8px);
   color: #F2FFFC;
   font-size: 18px;
-  white-space: nowrap;
+  width: max-content;
+  max-width: calc(100% - 20px);
+  text-align: center;
   letter-spacing: .3px;
 }
 
@@ -485,7 +486,11 @@ body::after {
 
 .stage {
   position: relative;
+  --bw: min(78vw, 300px);
+  --bh: 178px;
+  --bd: 10px;
   height: clamp(202px, 24vh, 246px);
+  min-height: calc(var(--bh) + 16px);
   display: grid;
   place-items: center;
   margin: 0 0 4px;
@@ -515,17 +520,8 @@ body::after {
   color: var(--ink-2);
   text-align: center;
 }
-.stage.is-ar { background: #223432; overflow: hidden; border-radius: 24px; }
-.stage.is-ar .stage__shadow { display: none; }
-.stage.is-ar:not(.has-marker) .box3d-wrap { visibility: hidden; }
-.stage.has-marker .box3d-wrap {
-  position: absolute;
-  left: var(--marker-x);
-  top: var(--marker-y);
-  transform: translate(-50%, -50%) rotate(var(--marker-angle)) scale(var(--marker-scale));
-}
-.ar-controls { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 14px; }
-.ar-controls .btn { flex: 1 1 auto; min-height: 48px; font-size: 17px; }
+.flip-controls { display: flex; justify-content: center; margin: 8px 0 14px; }
+.flip-controls .btn { min-height: 48px; font-size: 17px; }
 .guide { margin: 0 0 12px; padding: 12px 14px; background: #e2f2ef; border-radius: 14px; }
 .guide p { margin: 0; line-height: 1.55; }
 .guide .guide__title { font-weight: 700; margin-bottom: 4px; }
@@ -700,6 +696,28 @@ body::after {
 .pkg__barcode { display: flex; align-items: center; gap: 7px; padding: 0 10px 8px; margin-top: auto; }
 .pkg__bars { width: 76px; height: 22px; display: block; }
 .pkg__barcode span { font-size: 5.5px; color: #6A7A75; letter-spacing: .8px; }
+
+/* 说明卡正面与背面 */
+.leaflet-face {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--pkg);
+  border-top-width: 5px;
+  border-radius: 12px;
+  background: linear-gradient(150deg, #fff, #edf7f4);
+  box-shadow: 0 7px 16px rgba(18, 52, 48, .16);
+  font-size: 14px;
+  line-height: 1.3;
+}
+.leaflet-face__header { font-size: 13px; font-weight: 700; color: var(--pkg); }
+.leaflet-face strong { font-size: clamp(16px, 4.5vw, 19px); }
+.leaflet-face__spec, .leaflet-face small { color: var(--ink-2); }
+.leaflet-face p { margin: 3px 0 0; }
+.leaflet-face ul { margin: 2px 0; padding-left: 1.15em; font-size: 13px; }
+.leaflet-face li + li { margin-top: 3px; }
+.leaflet-face small { margin-top: auto; font-size: 11px; }
 
 /* 结论卡 */
 .dose-card {
@@ -986,3 +1004,21 @@ body.samples { display: block; min-height: 100dvh; height: auto; overflow: auto;
 .samples__grid figure { margin: 0; padding: 12px; border-radius: 16px; text-align: center; background: white; }
 .samples__grid img { display: block; margin: 0 auto; max-width: 100%; height: auto; }
 .samples__grid figcaption { padding-bottom: 5px; font-weight: 700; }
+.package-samples { display: grid; gap: 24px; padding: 10px 0 24px; }
+.package-sample {
+  min-height: 180px;
+  display: grid;
+  align-content: center;
+  gap: 9px;
+  padding: 22px clamp(12px, 5vw, 38px);
+  border: 1px solid #a2b8b3;
+  border-left: 10px solid var(--sample-color, #1f6f6a);
+  border-radius: 5px;
+  color: #101916;
+  background: #fff;
+  box-shadow: 6px 7px 0 #d2e2de;
+}
+.package-sample h2 { margin: 0; font-size: clamp(22px, 5vw, 38px); }
+.package-sample p { margin: 0; line-height: 1.25; font-size: clamp(21px, 4.5vw, 32px); }
+.package-sample span { font-size: 16px; color: #314944; }
+.package-sample .package-sample__en { color: #101916; font-size: clamp(14px, 2.5vw, 23px); font-weight: 600; }

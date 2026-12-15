@@ -4,12 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#E8F2F0">
-<meta name="app-version" content="0.3.0">
+<meta name="app-version" content="0.4.0">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23E2F2EF'/%3E%3Crect x='20' y='11' width='24' height='42' rx='12' fill='%23FFFFFF'/%3E%3Cpath d='M20 34h24v7a12 12 0 0 1-12 12 12 12 0 0 1-12-12z' fill='%235BC8BE'/%3E%3Ccircle cx='28' cy='27' r='2.2' fill='%23243432'/%3E%3Ccircle cx='36' cy='27' r='2.2' fill='%23243432'/%3E%3Cpath d='M29 32q3 2.4 6 0' stroke='%23243432' stroke-width='1.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
 <title>用药精灵 · 小安</title>
-<link rel="stylesheet" href="styles.css?v=0.3.0">
+<link rel="stylesheet" href="styles.css?v=0.4.0">
 </head>
 <body>
 
@@ -199,8 +199,8 @@
           <button class="action action--primary" id="btn-scan-home">
             <span class="action__icon"><svg class="icon"><use href="#i-scan"/></svg></span>
             <span class="action__text">
-              <span class="action__label">扫二维码</span>
-              <span class="action__sub">对准药盒上的码，看立体说明</span>
+              <span class="action__label">扫药盒</span>
+              <span class="action__sub">对准药盒上的药名和规格</span>
             </span>
           </button>
           <div class="home__row">
@@ -221,7 +221,7 @@
           </div>
         </div>
 
-        <p class="page-hint">打开相机，扫描已经收录的药盒二维码。</p>
+        <p class="page-hint">识别包装上的文字，打开可翻面的用药说明卡。</p>
       </div>
     </section>
 
@@ -234,7 +234,7 @@
           </div>
           <div class="scan__shade"></div>
 
-          <p class="scan__ask">把二维码放进框里</p>
+          <p class="scan__ask">对准印有药名和规格的一面</p>
 
           <div class="viewfinder">
             <div class="viewfinder__frame"></div>
@@ -249,12 +249,12 @@
         </div>
 
         <div class="scan__foot">
-          <p class="scan__status" id="scan-status" role="status">点「打开相机」开始扫码。</p>
+          <p class="scan__status" id="scan-status" role="status">请打开相机，或从相册选择药盒照片。</p>
           <button class="btn btn--primary" id="btn-scan">打开相机</button>
-          <button class="btn btn--ghost" id="btn-scan-photo">从相册扫码</button>
+          <button class="btn btn--ghost" id="btn-scan-photo">从相册选药盒</button>
           <input id="scan-photo" type="file" accept="image/*" hidden>
           <div class="demo-links">
-            <a class="link-demo" href="qr-samples.html" target="_blank" rel="noopener">打开演示二维码（新页面）</a>
+            <a class="link-demo" href="box-samples.html" target="_blank" rel="noopener">查看演示药盒（新页面）</a>
           </div>
         </div>
       </div>
@@ -270,14 +270,12 @@
         </div>
 
         <div class="stage">
-          <div class="stage__feed" id="ar-feed"></div>
           <div class="stage__shadow"></div>
-          <div class="box3d-wrap" id="box-wrap"></div>
+          <div class="box3d-wrap" id="box-wrap" aria-hidden="true"></div>
         </div>
-        <p class="stage__hint" id="stage-hint" role="status">3D 模式 · 可拖动药盒</p>
-        <div class="ar-controls">
-          <button class="btn btn--ghost" id="btn-ar" hidden>切到静态 3D</button>
-          <button class="btn btn--ghost" id="btn-flip" aria-pressed="false">翻看药盒背面</button>
+        <p class="stage__hint">拖动卡片看立体效果，点一下可翻面</p>
+        <div class="flip-controls">
+          <button class="btn btn--ghost" id="btn-flip">翻到背面 · 注意事项</button>
         </div>
         <div class="guide" id="guide" aria-live="polite" hidden>
           <p class="guide__title" id="guide-title"></p>
@@ -306,7 +304,7 @@
         </div>
 
         <p class="source" id="source">原型演示数据。实际用药请核对随盒说明书及医嘱。</p>
-        <button class="btn btn--ghost" id="btn-scan-again">再扫一个二维码</button>
+        <button class="btn btn--ghost" id="btn-scan-again">再扫一个药盒</button>
       </div>
     </section>
 
@@ -341,8 +339,8 @@
         <button class="confirm-card" id="btn-scan-confirm">
           <span class="confirm-card__icon"><svg class="icon"><use href="#i-scan"/></svg></span>
           <span class="confirm-card__text">
-            <span class="confirm-card__title">扫二维码，看药品说明</span>
-            <span class="confirm-card__sub">对准药盒二维码即可查看</span>
+            <span class="confirm-card__title">扫药盒，看用药说明</span>
+            <span class="confirm-card__sub">对准包装上的药名和规格</span>
           </span>
         </button>
       </div>
@@ -379,7 +377,7 @@
 
 <div class="toast" id="toast" hidden></div>
 
-<script src="vendor/jsQR.js"></script>
-<script src="app.js?v=0.3.0"></script>
+<script src="vendor/ocr/tesseract.min.js" defer></script>
+<script src="app.js?v=0.4.0" defer></script>
 </body>
 </html>
