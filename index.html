@@ -4,12 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#E8F2F0">
-<meta name="app-version" content="0.4.0">
+<meta name="app-version" content="0.5.0">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23E2F2EF'/%3E%3Crect x='20' y='11' width='24' height='42' rx='12' fill='%23FFFFFF'/%3E%3Cpath d='M20 34h24v7a12 12 0 0 1-12 12 12 12 0 0 1-12-12z' fill='%235BC8BE'/%3E%3Ccircle cx='28' cy='27' r='2.2' fill='%23243432'/%3E%3Ccircle cx='36' cy='27' r='2.2' fill='%23243432'/%3E%3Cpath d='M29 32q3 2.4 6 0' stroke='%23243432' stroke-width='1.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
 <title>用药精灵 · 小安</title>
-<link rel="stylesheet" href="styles.css?v=0.4.0">
+<link rel="stylesheet" href="styles.css?v=0.5.0">
 </head>
 <body>
 
@@ -200,7 +200,7 @@
             <span class="action__icon"><svg class="icon"><use href="#i-scan"/></svg></span>
             <span class="action__text">
               <span class="action__label">扫药盒</span>
-              <span class="action__sub">对准药盒上的药名和规格</span>
+              <span class="action__sub">对准药名、规格和批准文号</span>
             </span>
           </button>
           <div class="home__row">
@@ -234,7 +234,7 @@
           </div>
           <div class="scan__shade"></div>
 
-          <p class="scan__ask">对准印有药名和规格的一面</p>
+          <p class="scan__ask">让药名、规格和批准文号入框</p>
 
           <div class="viewfinder">
             <div class="viewfinder__frame"></div>
@@ -264,7 +264,7 @@
     <section class="screen" data-screen="card">
       <div class="cardpage" id="card-page">
         <div class="cardpage__head">
-          <p class="cardpage__demo">演示资料，不可作为实际用药依据</p>
+          <p class="cardpage__demo" id="card-badge"></p>
           <h2 class="cardpage__name" id="card-name" tabindex="-1">苯磺酸氨氯地平片</h2>
           <p class="cardpage__spec" id="card-spec">5mg × 28片 · 降压药</p>
         </div>
@@ -297,6 +297,12 @@
           <div class="dose-max" id="dose-max">一天最多 2 片</div>
         </div>
 
+        <div id="verified-info" class="package-info" hidden>
+          <h3>说明书摘要</h3>
+          <p id="verified-usage"></p>
+          <p id="verified-holder"></p>
+          <a id="leaflet-link" target="_blank" rel="noopener">打开持有人正式说明书</a>
+        </div>
         <div class="notes" id="notes"></div>
 
         <div class="card-actions">
@@ -305,6 +311,22 @@
 
         <p class="source" id="source">原型演示数据。实际用药请核对随盒说明书及医嘱。</p>
         <button class="btn btn--ghost" id="btn-scan-again">再扫一个药盒</button>
+      </div>
+    </section>
+
+    <section class="screen" data-screen="package">
+      <div class="cardpage">
+        <p class="cardpage__demo">未核验</p>
+        <h2 class="cardpage__name" id="package-title" tabindex="-1">读到的包装信息</h2>
+        <p>暂未找到一致的药品说明，请对照包装检查识别结果。</p>
+        <dl class="package-info">
+          <dt>可能的药名</dt><dd id="package-name"></dd>
+          <dt>读到的规格</dt><dd id="package-strength"></dd>
+          <dt>读到的批准文号</dt><dd id="package-approval"></dd>
+        </dl>
+        <details class="package-raw"><summary>查看识别原文</summary><p id="package-text"></p></details>
+        <p class="source">这些是识别到的文字。本页不提供用法用量，请核对随盒说明书或咨询药师。</p>
+        <button class="btn btn--primary" id="btn-package-retry">重新扫描</button>
       </div>
     </section>
 
@@ -378,6 +400,7 @@
 <div class="toast" id="toast" hidden></div>
 
 <script src="vendor/ocr/tesseract.min.js" defer></script>
-<script src="app.js?v=0.4.0" defer></script>
+<script src="drug-catalog.js?v=0.5.0" defer></script>
+<script src="app.js?v=0.5.0" defer></script>
 </body>
 </html>

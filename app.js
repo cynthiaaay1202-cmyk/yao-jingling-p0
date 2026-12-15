@@ -94,6 +94,8 @@
   let cameraStream = null;
   let cameraEpoch = 0;
   let captureReady = false;
+  let autoTimer;
+  let autoAttempts = 0;
   let reading = false;
   let scanEpoch = 0;
   let ocrWorker = null;
@@ -287,18 +289,19 @@
   /* ---------------- 药盒渲染 ---------------- */
 
   function leafletMarkup(med) {
+    const verified = Boolean(med.url);
     return `
       <div class="box3d" style="--pkg:${med.color}">
         <div class="box3d__inner">
           <div class="face face--front leaflet-face">
-            <span class="leaflet-face__header">用药说明 · 演示</span>
+            <span class="leaflet-face__header">用药说明 · ${verified ? '说明书摘要' : '演示'}</span>
             <strong>${med.name}</strong>
             <span class="leaflet-face__spec">${med.spec}</span>
-            <p>${med.leaflet.usage}</p>
-            <small>${med.timing} · 正面</small>
+            <p>${verified ? med.usage : med.leaflet.usage}</p>
+            <small>${verified ? '请核对说明书原文' : med.timing} · 正面</small>
           </div>
           <div class="face face--back leaflet-face">
-            <span class="leaflet-face__header">注意事项 · 演示</span>
+            <span class="leaflet-face__header">注意事项 · ${verified ? '说明书摘要' : '演示'}</span>
             <ul>${med.warnings.map((warning) => `<li>${warning}</li>`).join('')}</ul>
             <small>请以正式说明书和医嘱为准 · 背面</small>
           </div>
@@ -316,12 +319,26 @@
   }
 
   function renderCard(med) {
+    const verified = Boolean(med.url);
+    const badge = $('#card-badge');
+    badge.textContent = verified ? '已匹配正式说明书' : '演示资料，不可作为实际用药依据';
+    badge.classList.toggle('is-verified', verified);
     $('#card-name').textContent = med.name;
-    $('#card-spec').textContent = `${med.spec} · ${med.type}`;
-    $('#dose-once').textContent = med.dose;
-    $('#dose-freq').textContent = med.freq;
-    $('#dose-time').textContent = med.timing;
-    $('#dose-max').textContent = med.max;
+    $('#card-spec').textContent = verified ? `${med.brand} · ${med.spec} · 国药准字${med.approval}` : `${med.spec} · ${med.type}`;
+    $('#dose-card').hidden = verified;
+    $('#verified-info').hidden = !verified;
+    if (verified) {
+      $('#verified-usage').textContent = med.usage;
+      $('#verified-holder').textContent = `上市许可持有人：${med.holder} · 说明书修订：${med.revised}`;
+      $('#leaflet-link').href = med.url;
+    } else {
+      $('#dose-once').textContent = med.dose;
+      $('#dose-freq').textContent = med.freq;
+      $('#dose-time').textContent = med.timing;
+      $('#dose-max').textContent = med.max;
+      $('#leaflet-link').removeAttribute('href');
+    }
+    $('#source').textContent = verified ? '这里仅显示说明书摘要。具体用量请核对原文和医嘱。' : '原型演示数据。实际用药请核对随盒说明书及医嘱。';
 
     $('#notes').innerHTML = med.warnings
       .map((text, i) => `<div class="note-row" data-note="${i}"><span class="note-dot"></span><span>${text}</span></div>`)
@@ -339,11 +356,19 @@
     $('#btn-guide').textContent = '逐步看说明';
   }
 
+  function renderPackage(result) {
+    $('#package-name').textContent = result.name || '未读清';
+    $('#package-strength').textContent = result.strengths.join('、') || '未读清';
+    $('#package-approval').textContent = result.approvals.join('、') || '未读清';
+    $('#package-text').textContent = result.raw;
+    $('.package-raw').open = false;
+  }
+
   function setBoxFace(back) {
     const inner = $('#box-wrap .box3d__inner');
     if (!inner) return;
     inner.classList.toggle('is-flipped', back);
-    $('#btn-flip').textContent = back ? '翻回正面 · 用法示例' : '翻到背面 · 注意事项';
+    $('#btn-flip').textContent = back ? '翻回正面 · 用法' : '翻到背面 · 注意事项';
   }
 
   function flipBox() {
@@ -404,13 +429,15 @@
     home: '用药精灵',
     scan: '扫药盒',
     card: '立体说明卡',
+    package: '包装识别结果',
     meds: '用药精灵',
     family: '用药精灵'
   };
-  const BACK_TO = { scan: 'home', card: 'scan', meds: 'home', family: 'home' };
+  const BACK_TO = { scan: 'home', card: 'scan', package: 'scan', meds: 'home', family: 'home' };
 
   function stopCamera() {
     cameraEpoch += 1;
+    clearTimeout(autoTimer);
     captureReady = false;
     if (cameraStream) cameraStream.getTracks().forEach((track) => track.stop());
     cameraStream = null;
@@ -445,6 +472,7 @@
       page.style.animation = '';
       $('#card-name').focus({ preventScroll: true });
     }
+    if (screen === 'package') $('#package-title').focus({ preventScroll: true });
 
     const active = $(`.screen[data-screen="${screen}"]`);
     if (active) active.scrollTop = 0;
@@ -453,6 +481,13 @@
   /* ---------------- 卡片播报 ---------------- */
 
   function playCardInfo(med) {
+    if (med.url) {
+      playSequence([
+        { text: `匹配到${med.name}，请核对包装上的规格和批准文号。`, el: $('#card-name') },
+        { text: `${med.usage} ${med.warnings.join('')} 详细信息请查看正式说明书。`, el: $('#verified-info') }
+      ]);
+      return;
+    }
     const header = $('#card-page .cardpage__head');
     const dose = $('#dose-card');
     const rows = $$('#notes .note-row');
@@ -469,8 +504,8 @@
   function nextGuide() {
     const med = currentMed;
     const steps = [
-      ['核对药名和规格', `${med.name} · ${med.spec}`],
-      ['查看用法示例', `${med.leaflet.usage} 服用时间示例：${med.timing}。`],
+      ['核对药名和规格', `${med.name} · ${med.spec}${med.url ? ` · 国药准字${med.approval}` : ''}`],
+      [med.url ? '查看说明书摘要' : '查看用法示例', med.url ? med.usage : `${med.leaflet.usage} 服用时间示例：${med.timing}。`],
       ['查看注意事项', med.warnings.join('')]
     ];
     guideStep = (guideStep + 1) % steps.length;
@@ -538,7 +573,7 @@
   function updateScanControls() {
     const button = $('#btn-scan');
     button.disabled = reading;
-    button.textContent = reading ? '正在识别…' : captureReady ? '识别药盒' : '打开相机';
+    button.textContent = reading ? '正在识别…' : captureReady ? '立即识别' : '打开相机';
     $('#btn-scan-photo').disabled = reading;
     $('#scan-root').classList.toggle('is-scanning', reading);
   }
@@ -562,10 +597,23 @@
     return canvas;
   }
 
-  function captureBox() {
+  function planAutoScan() {
+    clearTimeout(autoTimer);
+    if (!captureReady || currentScreen !== 'scan' || autoAttempts >= 5) return;
+    autoTimer = setTimeout(() => {
+      if (!reading && captureReady && !document.hidden) {
+        autoAttempts += 1;
+        captureBox(true);
+      }
+    }, 1500);
+  }
+
+  function captureBox(automatic = false) {
+    clearTimeout(autoTimer);
     const video = $('#scan-video');
     if (video.readyState < 2 || !video.videoWidth) {
-      setStatus('#scan-status', '相机还没准备好，请稍后再点一次。');
+      if (automatic) planAutoScan();
+      else setStatus('#scan-status', '相机还没准备好，请稍后再点一次。');
       return;
     }
     // 预览用 object-fit: cover，换算回原始帧，只识别取景框内的文字。
@@ -578,10 +626,10 @@
     const y = Math.max(0, (frame.top - top) / zoom);
     const w = Math.min(video.videoWidth - x, frame.width / zoom);
     const h = Math.min(video.videoHeight - y, frame.height / zoom);
-    readBox(() => prepareFrame(video, x, y, w, h), '读取不到相机画面，请重试。');
+    readBox(() => prepareFrame(video, x, y, w, h), '读取不到相机画面，请重试。', automatic);
   }
 
-  function matchBox(text) {
+  function matchDemo(text) {
     const compact = text.normalize('NFKC').toLowerCase().replace(/\s+/g, '').replace(/[×✕*]/g, 'x');
     const names = compact.replace(/[-–—]/g, '');
     const named = MEDS.filter((med) => names.includes(med.name) ||
@@ -590,7 +638,10 @@
     // 边界防止 15mg、0.15g 等相似规格匹配库里的较短数字。
     const spec = named[0].spec.toLowerCase().replace(/\s+/g, '').replace('×', 'x')
       .replace('.', '\\.').replace(/片$/, '');
-    return new RegExp(`(^|[^0-9.])${spec}(?![0-9.])`).test(compact) ? named[0] : null;
+    const demo = named[0];
+    const number = demo.approval.slice(-2);
+    return new RegExp(`演示样盒${number}(?![0-9])`).test(compact) &&
+      new RegExp(`(^|[^0-9.])${spec}(?![0-9.])`).test(compact) ? demo : null;
   }
 
   function getOCR() {
@@ -609,7 +660,7 @@
     return ocrWorker;
   }
 
-  async function readBox(loadFrame, frameError) {
+  async function readBox(loadFrame, frameError, automatic = false) {
     if (reading || currentScreen !== 'scan') return;
     const epoch = ++scanEpoch;
     reading = true;
@@ -617,6 +668,7 @@
     setStatus('#scan-status', '正在读取药盒文字，首次识别可能稍慢。');
     let workerJob;
     let timer;
+    let retry = false;
     try {
       const canvas = await loadFrame();
       if (epoch !== scanEpoch) return;
@@ -626,13 +678,21 @@
         new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('OCR timeout')), 30000); })
       ]);
       if (epoch !== scanEpoch) return;
-      const med = matchBox(result.data.text);
+      const packaging = window.DrugCatalog.inspect(result.data.text);
+      const med = packaging.match || (!packaging.approvals.length && matchDemo(packaging.raw));
       if (med) {
         currentMed = med;
         renderCard(med);
         go('card');
+      } else if (packaging.name || packaging.strengths.length || packaging.approvals.length ||
+          (!automatic && /[\u3400-\u9fff]{2}|[a-z]{4}/i.test(packaging.raw))) {
+        renderPackage(packaging);
+        go('package');
       } else {
-        setStatus('#scan-status', '未能匹配药盒。请让药名和规格清楚地出现在框内，或试试演示药盒。');
+        retry = automatic;
+        setStatus('#scan-status', automatic && autoAttempts < 5
+          ? '尚未读清药盒文字，保持对准会自动重试。'
+          : '没有读清药盒文字，请调整距离后点「立即识别」，或换一张清晰照片。');
       }
     } catch {
       if (workerJob && workerJob === ocrWorker) {
@@ -645,6 +705,7 @@
     } finally {
       clearTimeout(timer);
       if (epoch === scanEpoch) cancelReading();
+      if (retry && epoch + 1 === scanEpoch) planAutoScan();
     }
   }
 
@@ -678,8 +739,10 @@
       await video.play();
       if (epoch !== cameraEpoch) return;
       captureReady = true;
+      autoAttempts = 0;
       updateScanControls();
-      setStatus('#scan-status', '让药名和规格填满框内，拿稳后点「识别药盒」。');
+      setStatus('#scan-status', '对准药名、规格和批准文号，拿稳后会自动识别。');
+      planAutoScan();
     } catch (error) {
       if (epoch !== cameraEpoch) return;
       stopCamera();
@@ -730,7 +793,7 @@
     $('#btn-scan').addEventListener('click', () => captureReady ? captureBox() : startCamera());
     $('#btn-scan-photo').addEventListener('click', () => {
       stopCamera();
-      setStatus('#scan-status', '请选一张药名和规格都能看清的药盒照片。');
+      setStatus('#scan-status', '请选一张药名、规格和批准文号都能看清的照片。');
       $('#scan-photo').click();
     });
     $('#scan-photo').addEventListener('change', (event) => {
@@ -738,6 +801,7 @@
       event.target.value = '';
     });
     $('#btn-scan-again').addEventListener('click', openScanner);
+    $('#btn-package-retry').addEventListener('click', openScanner);
     $('#btn-flip').addEventListener('click', flipBox);
     $('#btn-replay').addEventListener('click', () => playCardInfo(currentMed));
     $('#btn-guide').addEventListener('click', nextGuide);
