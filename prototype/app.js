@@ -99,6 +99,8 @@
   let reading = false;
   let scanEpoch = 0;
   let ocrWorker = null;
+  let offeredFront = null;
+  let pendingFront = null;
   let guideStep = -1;
   let reminderOpen = false;
   let reminderTimer = null;
@@ -357,6 +359,13 @@
   }
 
   function renderPackage(result) {
+    offeredFront = pendingFront ? null : result.front;
+    $('#package-summary').textContent = offeredFront
+      ? '已读到药名和规格。请翻到同一药盒印有「国药准字」的一面。'
+      : pendingFront
+        ? '补扫未能核对同一药盒的批准文号。请从正面重新扫描。'
+        : '暂未找到一致的药品说明，请对照包装检查识别结果。';
+    $('#btn-package-other-side').hidden = !offeredFront;
     $('#package-name').textContent = result.name || '未读清';
     $('#package-strength').textContent = result.strengths.join('、') || '未读清';
     $('#package-approval').textContent = result.approvals.join('、') || '未读清';
@@ -452,6 +461,8 @@
     stopSpeech();
     cancelReading();
     stopCamera();
+    if (screen !== 'scan') pendingFront = null;
+    if (screen !== 'package') offeredFront = null;
 
     $$('.screen').forEach((el) => el.classList.toggle('is-active', el.dataset.screen === screen));
     currentScreen = screen;
@@ -578,6 +589,12 @@
     $('#scan-root').classList.toggle('is-scanning', reading);
   }
 
+  function updateScanPrompt() {
+    $('#scan-ask').textContent = pendingFront
+      ? '让同一药盒的「国药准字」入框'
+      : '先对准一个药盒，让药名和规格入框';
+  }
+
   function cancelReading() {
     scanEpoch += 1;
     reading = false;
@@ -679,18 +696,23 @@
       ]);
       if (epoch !== scanEpoch) return;
       const packaging = window.DrugCatalog.inspect(result.data.text);
-      const med = packaging.match || (!packaging.approvals.length && matchDemo(packaging.raw));
+      const med = pendingFront
+        ? window.DrugCatalog.matchOtherSide(pendingFront, packaging)
+        : packaging.match || (!packaging.approvals.length && matchDemo(packaging.raw));
       if (med) {
         currentMed = med;
         renderCard(med);
         go('card');
-      } else if (packaging.name || packaging.strengths.length || packaging.approvals.length ||
-          (!automatic && /[\u3400-\u9fff]{2}|[a-z]{4}/i.test(packaging.raw))) {
+      } else if (!(pendingFront && automatic && !packaging.approvals.length) &&
+          (packaging.name || packaging.strengths.length || packaging.approvals.length ||
+          (!automatic && /[\u3400-\u9fff]{2}|[a-z]{4}/i.test(packaging.raw)))) {
         renderPackage(packaging);
         go('package');
       } else {
         retry = automatic;
-        setStatus('#scan-status', automatic && autoAttempts < 5
+        setStatus('#scan-status', pendingFront
+          ? '还没读到批准文号。请对准同一药盒写有「国药准字」的一面，或从相册选图。'
+          : automatic && autoAttempts < 5
           ? '尚未读清药盒文字，保持对准会自动重试。'
           : '没有读清药盒文字，请调整距离后点「立即识别」，或换一张清晰照片。');
       }
@@ -741,7 +763,9 @@
       captureReady = true;
       autoAttempts = 0;
       updateScanControls();
-      setStatus('#scan-status', '对准药名、规格和批准文号，拿稳后会自动识别。');
+      setStatus('#scan-status', pendingFront
+        ? '对准同一药盒的「国药准字」，拿稳后会自动识别。'
+        : '能看到批准文号时也一起放入框内，拿稳后会自动识别。');
       planAutoScan();
     } catch (error) {
       if (epoch !== cameraEpoch) return;
@@ -752,8 +776,10 @@
     }
   }
 
-  function openScanner() {
+  function openScanner(front = null) {
     if (currentScreen === 'home' || currentScreen === 'meds') scanFrom = currentScreen;
+    pendingFront = front;
+    updateScanPrompt();
     go('scan');
     startCamera();
   }
@@ -780,34 +806,42 @@
   /* ---------------- 事件绑定 ---------------- */
 
   function bindEvents() {
-    $('#btn-scan-home').addEventListener('click', openScanner);
+    $('#btn-scan-home').addEventListener('click', () => openScanner());
     $('#btn-meds').addEventListener('click', () => go('meds'));
     $('#btn-family').addEventListener('click', () => go('family'));
 
     $('#btn-back').addEventListener('click', () => {
       const to = $('#btn-back').dataset.to || 'home';
       go(to);
-      if (to === 'scan') setStatus('#scan-status', '请打开相机，或从相册选择药盒照片。');
+      if (to === 'scan') {
+        updateScanPrompt();
+        setStatus('#scan-status', '请打开相机，或从相册选择药盒照片。');
+      }
     });
 
     $('#btn-scan').addEventListener('click', () => captureReady ? captureBox() : startCamera());
     $('#btn-scan-photo').addEventListener('click', () => {
       stopCamera();
-      setStatus('#scan-status', '请选一张药名、规格和批准文号都能看清的照片。');
+      setStatus('#scan-status', pendingFront
+        ? '请选择同一药盒上印有「国药准字」的一面。'
+        : '请选择能看清药名和规格的药盒照片。');
       $('#scan-photo').click();
     });
     $('#scan-photo').addEventListener('change', (event) => {
       scanPhoto(event.target.files[0]);
       event.target.value = '';
     });
-    $('#btn-scan-again').addEventListener('click', openScanner);
-    $('#btn-package-retry').addEventListener('click', openScanner);
+    $('#btn-scan-again').addEventListener('click', () => openScanner());
+    $('#btn-package-other-side').addEventListener('click', () => {
+      if (offeredFront) openScanner(offeredFront);
+    });
+    $('#btn-package-retry').addEventListener('click', () => openScanner());
     $('#btn-flip').addEventListener('click', flipBox);
     $('#btn-replay').addEventListener('click', () => playCardInfo(currentMed));
     $('#btn-guide').addEventListener('click', nextGuide);
 
     $('#btn-demo-reminder').addEventListener('click', startReminder);
-    $('#btn-scan-confirm').addEventListener('click', openScanner);
+    $('#btn-scan-confirm').addEventListener('click', () => openScanner());
     $('#btn-took').addEventListener('click', () => closeReminder('took'));
     $('#btn-later').addEventListener('click', () => closeReminder('later'));
 

@@ -43,8 +43,17 @@ def verify(base_url, channel):
         conflict = samples.filter(has_text="可多华")
         conflict.locator("p").first.evaluate("(el) => el.textContent = '8 mg'")
         shots.append((None, conflict.screenshot()))
+        parts = samples.filter(has_text="乐瑞卡")
+        parts.locator("p").last.evaluate("(el) => el.style.visibility = 'hidden'")
+        front_photo = parts.screenshot()
+        parts.locator("p").last.evaluate("(el) => el.style.visibility = 'visible'")
+        for text in parts.locator("h2, span, p").all()[:-1]:
+            text.evaluate("(el) => el.style.visibility = 'hidden'")
+        side_photo = parts.screenshot()
+        parts.locator("p").last.evaluate("(el) => el.textContent = '国药准字 HJ20150623'")
+        wrong_side_photo = parts.screenshot()
         page.goto(base_url)
-        assert page.locator('meta[name="app-version"]').get_attribute("content") == "0.6.0"
+        assert page.locator('meta[name="app-version"]').get_attribute("content") == "0.7.0"
         page.evaluate(r"""rows => {
           const match = (text) => DrugCatalog.inspect(text).match;
           const assert = (test, msg) => { if (!test) throw new Error(msg); };
@@ -67,6 +76,16 @@ def verify(base_url, channel):
           assert(match('NITROSTAT\n600 µg\nHJ20171217')?.approval === 'HJ20171217', 'µg');
           assert(match('CELEBREX\n0.2 g\nHJ20140106')?.approval === 'HJ20140106', 'g');
           assert(!match('CELEBREX\n02 g\nHJ20140106'), 'missing decimal');
+          const { inspect, matchOtherSide } = DrugCatalog;
+          const front = inspect('LYRICA\n75 mg').front;
+          assert(front && !inspect('LYRICA\n75 mg').match, 'front only');
+          assert(matchOtherSide(front, inspect('国药准字 HJ20150620'))?.approval === 'HJ20150620', 'other side');
+          for (const side of [
+            'HJ20150620', '国药准字 HJ20150623', '国药准字 HJ20170175',
+            '倍他乐克\n酒石酸美托洛尔片\n国药准字 HJ20150620',
+            'CARDURA XL\n国药准字 HJ20150620', '150 mg\n国药准字 HJ20150620',
+            '国药准字 HJ20150620\n国药准字 HJ20150623',
+          ]) assert(!matchOtherSide(front, inspect(side)), side);
         }""", ROWS)
         print("Matcher: 38 positive and 145 negative cases")
         page.locator("#btn-scan-home").click()
@@ -96,6 +115,32 @@ def verify(base_url, channel):
                 failures.append((approval, actual, screen.inner_text()))
                 print("Album failed:", approval, error)
             screen.locator("#btn-scan-again" if actual == "card" else "#btn-package-retry").click()
+
+        def scan_photo(png, target):
+            page.locator("#scan-photo").set_input_files(
+                {"name": "box.png", "mimeType": "image/png", "buffer": png}
+            )
+            page.locator(f'[data-screen="{target}"].is-active').wait_for(timeout=35_000)
+
+        for side, expected in [(side_photo, "card"), (wrong_side_photo, "package")]:
+            scan_photo(front_photo, "package")
+            page.locator("#btn-package-other-side").click()
+            assert "同一药盒" in page.locator("#scan-ask").inner_text()
+            scan_photo(side, expected)
+            if expected == "card":
+                assert "HJ20150620" in page.locator("#card-spec").inner_text()
+                page.locator("#btn-scan-again").click()
+            else:
+                assert not page.locator("#btn-package-other-side").is_visible()
+                page.locator("#btn-package-retry").click()
+        # Abandoning the supplement must invalidate the first image.
+        scan_photo(front_photo, "package")
+        page.locator("#btn-package-other-side").click()
+        page.locator("#btn-back").click()
+        page.locator("#btn-scan-home").click()
+        scan_photo(side_photo, "package")
+        assert not page.locator("#btn-package-other-side").is_visible()
+        print("Split photos passed: matching, wrong strength, and cleared after leaving")
         browser.close()
         assert not failures, failures
 
