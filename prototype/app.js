@@ -22,7 +22,7 @@
       freq: 1,
       timing: '早上饭后',
       max: '一天最多 2 片',
-      approval: '国药准字 H20051234',
+      approval: '演示编号 01',
       warnings: [
         '吃药的时候，别喝柚子汁。',
         '如果脚踝肿了，告诉家里人。',
@@ -47,7 +47,7 @@
       freq: 1,
       timing: '晚饭后',
       max: '一天最多 2 片',
-      approval: '国药准字 H20103356',
+      approval: '演示编号 02',
       warnings: [
         '整片吞下，别掰开或嚼碎。',
         '肚子不舒服的时候，告诉家里人。',
@@ -72,7 +72,7 @@
       freq: 1,
       timing: '早饭后',
       max: '一天最多 1 片',
-      approval: '国药准字 H11022314',
+      approval: '演示编号 03',
       warnings: [
         '整片吞下，别嚼碎。',
         '大便发黑，要马上告诉家里人。',
@@ -94,14 +94,19 @@
     [107, 2], [110, 1], [112, 1], [114, 3], [118, 1]
   ].map(([x, w]) => `<rect x="${x}" y="0" width="${w}" height="24"/>`).join('');
 
-  const TIME_LABEL = { '6:30': '六点半', '7:00': '七点', '7:30': '七点半' };
+  const QR_MEDS = new Map(MEDS.map((med) => [`yaojingling:demo:v1:${med.id}`, med]));
 
   /* ---------------- 状态 ---------------- */
 
-  let currentIndex = 0;
+  let currentMed = null;
   let currentScreen = 'home';
-  let selectedTime = '7:00';
+  let scanFrom = 'home';
   let cameraStream = null;
+  let cameraEpoch = 0;
+  let cameraTimer;
+  let photoEpoch = 0;
+  let markerAt = 0;
+  let guideStep = -1;
   let reminderOpen = false;
   let reminderTimer = null;
   let toastTimer = null;
@@ -324,7 +329,7 @@
               </div>
               <div class="pkg__barcode">
                 <svg class="pkg__bars" viewBox="0 0 120 24" preserveAspectRatio="none">${BARCODE_BARS}</svg>
-                <span>${med.approval.replace(/\D/g, '')}</span>
+                <span>${med.approval}</span>
               </div>
             </div>
           </div>
@@ -348,7 +353,6 @@
     $('#dose-freq').textContent = med.freq;
     $('#dose-time').textContent = med.timing;
     $('#dose-max').textContent = med.max;
-    $('#source').textContent = `信息来自国家药监局说明书 · ${med.approval} · 更新于 2026-11 · 演示数据，以说明书和医嘱为准`;
 
     $('#notes').innerHTML = med.warnings
       .map((text, i) => `<div class="note-row" data-note="${i}"><span class="note-dot"></span><span>${text}</span></div>`)
@@ -360,17 +364,22 @@
     boxRotY = -24;
     applyBoxTransform();
 
-    const hint = $('#stage-hint');
-    if (hint) hint.textContent = '点药盒可以翻过来';
-
-    const save = $('#btn-save');
-    save.disabled = false;
-    save.classList.remove('is-saved');
-    save.textContent = '记下来';
+    setBoxFace(false);
+    guideStep = -1;
+    $('#guide').hidden = true;
+    $('#btn-guide').textContent = '逐步看说明';
   }
 
-  function renderScanBox(med) {
-    $('#scan-box-wrap').innerHTML = boxMarkup(med);
+  function setBoxFace(back) {
+    const inner = $('#box-wrap .box3d__inner');
+    if (!inner) return;
+    inner.classList.toggle('is-flipped', back);
+    $('#btn-flip').setAttribute('aria-pressed', String(back));
+    $('#btn-flip').textContent = back ? '翻回药盒正面' : '翻看药盒背面';
+  }
+
+  function flipBox() {
+    setBoxFace(!$('#box-wrap .box3d__inner')?.classList.contains('is-flipped'));
   }
 
   /* ---------------- 卡片 3D 交互 ---------------- */
@@ -385,20 +394,9 @@
     let baseY = 0;
     let startTime = 0;
 
-    const flip = () => {
-      const inner = $('.box3d__inner', stage);
-      if (!inner) return;
-      inner.classList.toggle('is-flipped');
-      const hint = $('#stage-hint');
-      if (hint) {
-        hint.textContent = inner.classList.contains('is-flipped')
-          ? '背面是说明书摘要，再点一下翻回来'
-          : '点药盒可以翻过来';
-      }
-    };
-
     stage.addEventListener('pointerdown', (e) => {
-      if (!$('.box3d', stage)) return;
+      if (!e.isPrimary || !$('.box3d', stage)) return;
+      stage.setPointerCapture(e.pointerId);
       dragging = true;
       moved = false;
       startTime = Date.now();
@@ -420,12 +418,12 @@
       applyBoxTransform();
     });
 
-    const end = () => {
+    const end = (e) => {
       if (!dragging) return;
       dragging = false;
       const box = $('.box3d', stage);
       if (box) box.classList.remove('is-dragging');
-      if (!moved && Date.now() - startTime < 500) flip();
+      if (e.type === 'pointerup' && !moved && Date.now() - startTime < 500) flipBox();
     };
 
     stage.addEventListener('pointerup', end);
@@ -436,7 +434,7 @@
 
   const TITLES = {
     home: '用药精灵',
-    scan: '扫药盒',
+    scan: '扫二维码',
     card: '用药说明',
     meds: '用药精灵',
     family: '用药精灵'
@@ -444,23 +442,28 @@
   const BACK_TO = { scan: 'home', card: 'scan', meds: 'home', family: 'home' };
 
   function stopCamera() {
-    if (cameraStream) {
-      cameraStream.getTracks().forEach((track) => track.stop());
-      cameraStream = null;
-    }
+    cameraEpoch += 1;
+    clearTimeout(cameraTimer);
+    if (cameraStream) cameraStream.getTracks().forEach((track) => track.stop());
+    cameraStream = null;
     const video = $('#scan-video');
     video.hidden = true;
     video.srcObject = null;
-    $('#scan-bg').hidden = false;
-    $('#scan-box-wrap').hidden = false;
-    const btn = $('#btn-camera');
-    if (btn) btn.hidden = !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.isSecureContext);
+    if (video.parentNode !== $('#scan-feed')) $('#scan-feed').appendChild(video);
+    $('.stage').classList.remove('is-ar', 'has-marker');
+    $('#scan-root').classList.remove('is-scanning');
+    $('#btn-scan').disabled = false;
+    $('#btn-scan').hidden = false;
+    $('#btn-ar').hidden = true;
+    setStatus('#stage-hint', '3D 模式 · 可拖动药盒');
+    markerAt = 0;
   }
 
-  function go(screen) {
+  function go(screen, keepCamera = false) {
     if (screen === currentScreen) return;
     stopSpeech();
-    if (screen !== 'scan') stopCamera();
+    photoEpoch += 1;
+    if (!keepCamera) stopCamera();
 
     $$('.screen').forEach((el) => el.classList.toggle('is-active', el.dataset.screen === screen));
     currentScreen = screen;
@@ -469,7 +472,7 @@
     const back = $('#btn-back');
     if (BACK_TO[screen]) {
       back.hidden = false;
-      back.dataset.to = BACK_TO[screen];
+      back.dataset.to = screen === 'scan' ? scanFrom : BACK_TO[screen];
     } else {
       back.hidden = true;
     }
@@ -479,6 +482,7 @@
       page.style.animation = 'none';
       void page.offsetHeight;
       page.style.animation = '';
+      $('#card-name').focus({ preventScroll: true });
     }
 
     const active = $(`.screen[data-screen="${screen}"]`);
@@ -492,7 +496,7 @@
     const dose = $('#dose-card');
     const rows = $$('#notes .note-row');
     const spoken = [
-      { text: `这是${med.type}，${med.name}。`, el: header },
+      { text: `以下是演示资料，请勿据此用药。演示药盒：${med.name}。`, el: header },
       { text: `一次${cnNum(med.dose)}${med.unit}，一天${cnNum(med.freq)}次，${med.timing}吃。`, el: dose }
     ];
     med.warnings.forEach((text, i) => {
@@ -501,66 +505,20 @@
     playSequence(spoken);
   }
 
-  function speakWhen(med) {
-    const dose = $('#dose-card');
-    playSequence([
-      { text: `一次${cnNum(med.dose)}${med.unit}，${med.timing}吃。`, el: dose }
-    ]);
-  }
-
-  /* ---------------- 扫描流程 ---------------- */
-
-  function startScan() {
-    const root = $('#scan-root');
-    if (root.classList.contains('is-scanning')) return;
-
-    stopSpeech();
-
-    const med = MEDS[currentIndex];
-    const scanChar = $('#scan-xiaoan');
-
-    $('#scan-ask').textContent = '别动，我看一下';
-    root.classList.add('is-scanning');
-    if (scanChar) scanChar.classList.add('is-scanning');
-    charState(scanChar, 'is-scanning', 1800);
-
-    // 用一句回应同时完成语音解锁与反馈
-    const token = seqToken;
-    speakOne('好，我看一下。', token);
-
-    setTimeout(() => {
-      root.classList.remove('is-scanning');
-      if (scanChar) scanChar.classList.remove('is-scanning');
-      $('#scan-ask').textContent = '把药盒放进框里，正面朝上';
-
-      renderCard(med);
-      go('card');
-      charState(scanChar, 'is-happy', 800);
-      setTimeout(() => playCardInfo(med), 650);
-    }, 1850);
-  }
-
-  /* ---------------- 保存确认 ---------------- */
-
-  function openSheet() {
-    const sheet = $('#sheet');
-    sheet.hidden = false;
-    updateSheetLabel();
-    stopSpeech();
-    const token = seqToken;
-    setTimeout(() => {
-      if (!sheet.hidden) speakOne(`要记成每天早上${TIME_LABEL[selectedTime]}吗？`, token);
-    }, 420);
-  }
-
-  function closeSheet() {
-    $('#sheet').hidden = true;
-    stopSpeech();
-  }
-
-  function updateSheetLabel() {
-    $('.sheet__q').textContent = `要记成每天早上${TIME_LABEL[selectedTime]}吗？`;
-    $('#btn-confirm-yes').textContent = `对，就${TIME_LABEL[selectedTime]}`;
+  function nextGuide() {
+    const med = currentMed;
+    const steps = [
+      ['核对药名和规格', `${med.name} · ${med.spec}`],
+      ['查看用法示例', `${med.leaflet.usage} 服用时间示例：${med.timing}。`],
+      ['查看注意事项', med.warnings.join('')]
+    ];
+    guideStep = (guideStep + 1) % steps.length;
+    const [title, text] = steps[guideStep];
+    setBoxFace(guideStep > 0);
+    $('#guide').hidden = false;
+    $('#guide-title').textContent = `${guideStep + 1} / ${steps.length} · ${title}`;
+    $('#guide-text').textContent = text;
+    $('#btn-guide').textContent = guideStep === steps.length - 1 ? '从头看说明' : '下一步';
   }
 
   /* ---------------- 轻提醒 ---------------- */
@@ -609,91 +567,225 @@
     }
   }
 
-  /* ---------------- 摄像头 ---------------- */
+  /* ---------------- 摄像头、相册与二维码标记 ---------------- */
 
-  function setupCamera() {
-    const btn = $('#btn-camera');
-    const supported = navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.isSecureContext;
-    btn.hidden = !supported;
-    if (!supported) return;
+  const scanCanvas = document.createElement('canvas');
+  const scanContext = scanCanvas.getContext('2d', { willReadFrequently: true });
 
-    btn.addEventListener('click', async () => {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: 'environment' } },
-          audio: false
-        });
-        cameraStream = stream;
-        const video = $('#scan-video');
-        video.srcObject = stream;
-        video.hidden = false;
-        $('#scan-bg').hidden = true;
-        $('#scan-box-wrap').hidden = true;
-        btn.hidden = true;
-        $('#scan-ask').textContent = '把药盒放进框里';
-        toast('摄像头已打开，识别结果为演示');
-      } catch (e) {
-        toast('这台手机暂时打不开摄像头，先用演示画面');
-      }
+  function setStatus(selector, text) {
+    const el = $(selector);
+    if (el.textContent !== text) el.textContent = text;
+  }
+
+  function readQR(image, width, height, limit, inversionAttempts) {
+    const ratio = Math.min(1, limit / Math.max(width, height));
+    const w = Math.max(1, Math.round(width * ratio));
+    const h = Math.max(1, Math.round(height * ratio));
+    if (scanCanvas.width !== w) scanCanvas.width = w;
+    if (scanCanvas.height !== h) scanCanvas.height = h;
+    scanContext.drawImage(image, 0, 0, w, h);
+    return window.jsQR(scanContext.getImageData(0, 0, w, h).data, w, h, { inversionAttempts });
+  }
+
+  // 扫码画面填满取景框，AR 画面完整显示视频。坐标投影与各自的显示方式一致。
+  function projectMarker(location, viewport, fit = 'cover') {
+    const width = viewport.clientWidth;
+    const height = viewport.clientHeight;
+    const fitScale = fit === 'contain' ? Math.min : Math.max;
+    const zoom = fitScale(width / scanCanvas.width, height / scanCanvas.height);
+    const left = (width - scanCanvas.width * zoom) / 2;
+    const top = (height - scanCanvas.height * zoom) / 2;
+    const a = location.topLeftCorner;
+    const b = location.topRightCorner;
+    const c = location.bottomRightCorner;
+    const d = location.bottomLeftCorner;
+    // 上下边与转过 90° 的左右边都参与估算，减轻单边角点抖动。
+    const edgeX = (b.x - a.x + c.x - d.x + d.y - a.y + c.y - b.y) / 4;
+    const edgeY = (b.y - a.y + c.y - d.y - (d.x - a.x) - (c.x - b.x)) / 4;
+    return {
+      x: (a.x + b.x + c.x + d.x) * zoom / 4 + left,
+      y: (a.y + b.y + c.y + d.y) * zoom / 4 + top,
+      size: Math.hypot(edgeX, edgeY) * zoom,
+      angle: Math.atan2(edgeY, edgeX)
+    };
+  }
+
+  function updateMarker(location) {
+    const stage = $('.stage');
+    const point = projectMarker(location, stage, 'contain');
+    if (point.x < 0 || point.x > stage.clientWidth || point.y < 0 || point.y > stage.clientHeight) return;
+    const wrap = $('#box-wrap');
+    wrap.style.setProperty('--marker-x', `${point.x}px`);
+    wrap.style.setProperty('--marker-y', `${point.y}px`);
+    wrap.style.setProperty('--marker-scale', String(Math.min(1.05, Math.max(.28, point.size / 145))));
+    wrap.style.setProperty('--marker-angle', `${point.angle}rad`);
+    stage.classList.add('has-marker');
+    markerAt = performance.now();
+    setStatus('#stage-hint', 'AR 模式 · 药盒跟随二维码');
+  }
+
+  function showResult(med, marker) {
+    currentMed = med;
+    renderCard(med);
+    const live = Boolean(marker && cameraStream);
+    go('card', live);
+    if (!live) return;
+    const epoch = cameraEpoch;
+    const video = $('#scan-video');
+    $('#ar-feed').appendChild(video);
+    video.play().catch(() => {
+      if (epoch === cameraEpoch) stopCamera();
     });
+    $('.stage').classList.add('is-ar');
+    $('#btn-ar').hidden = false;
+    updateMarker(marker);
+  }
+
+  function scanCamera(epoch) {
+    if (epoch !== cameraEpoch || !cameraStream) return;
+    const video = $('#scan-video');
+    let hit;
+    try {
+      if (video.readyState >= 2 && video.videoWidth) {
+        hit = readQR(video, video.videoWidth, video.videoHeight, 800, 'dontInvert');
+      }
+    } catch {
+      stopCamera();
+      setStatus('#scan-status', '相机画面读不到，请重试或从相册扫码。');
+      return;
+    }
+    if (currentScreen === 'scan' && hit) {
+      const feed = $('#scan-feed');
+      const frame = $('.viewfinder').getBoundingClientRect();
+      const view = feed.getBoundingClientRect();
+      const point = projectMarker(hit.location, feed);
+      if (point.x + view.left >= frame.left && point.x + view.left <= frame.right &&
+          point.y + view.top >= frame.top && point.y + view.top <= frame.bottom) {
+        const med = QR_MEDS.get(hit.data);
+        if (med) showResult(med, hit.location);
+        else setStatus('#scan-status', '这个二维码没有收录。请换一个药盒码，或试试演示二维码。');
+      }
+    } else if (currentScreen === 'card') {
+      if (hit && QR_MEDS.get(hit.data) === currentMed) updateMarker(hit.location);
+      if (performance.now() - markerAt > 600) {
+        $('.stage').classList.remove('has-marker');
+        setStatus('#stage-hint', '二维码已移出画面，仍可阅读说明。移回二维码可继续 AR 演示。');
+      }
+    }
+    if (epoch === cameraEpoch) cameraTimer = setTimeout(() => scanCamera(epoch), 100);
+  }
+
+  async function startCamera() {
+    photoEpoch += 1;
+    stopCamera();
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      setStatus('#scan-status', '请用 HTTPS 页面打开相机，或从相册扫码。');
+      return;
+    }
+    const epoch = cameraEpoch;
+    const video = $('#scan-video');
+    $('#btn-scan').disabled = true;
+    setStatus('#scan-status', '正在打开相机，请允许浏览器使用相机。');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false
+      });
+      if (epoch !== cameraEpoch) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      cameraStream = stream;
+      stream.getVideoTracks().forEach((track) => track.addEventListener('ended', () => {
+        if (epoch !== cameraEpoch) return;
+        stopCamera();
+        setStatus('#scan-status', '相机已断开，请重新打开或从相册扫码。');
+      }));
+      video.srcObject = stream;
+      video.hidden = false;
+      await video.play();
+      if (epoch !== cameraEpoch) return;
+      $('#scan-root').classList.add('is-scanning');
+      $('#btn-scan').hidden = true;
+      setStatus('#scan-status', '正在识别，请对准二维码并稍停一下。');
+      scanCamera(epoch);
+    } catch (error) {
+      if (epoch !== cameraEpoch) return;
+      stopCamera();
+      setStatus('#scan-status', error.name === 'NotAllowedError'
+        ? '相机权限未开启。可在浏览器设置允许，或从相册扫码。'
+        : '相机暂时打不开，请重试或从相册扫码。');
+    }
+  }
+
+  function openScanner() {
+    if (currentScreen === 'home' || currentScreen === 'meds') scanFrom = currentScreen;
+    go('scan');
+    startCamera();
+  }
+
+  async function scanPhoto(file) {
+    if (!file || currentScreen !== 'scan') return;
+    stopCamera();
+    const epoch = ++photoEpoch;
+    const url = URL.createObjectURL(file);
+    const image = new Image();
+    setStatus('#scan-status', '正在识别照片里的二维码。');
+    try {
+      await new Promise((resolve, reject) => {
+        image.onload = resolve;
+        image.onerror = reject;
+        image.src = url;
+      });
+      if (epoch !== photoEpoch) return;
+      const hit = readQR(image, image.naturalWidth, image.naturalHeight, 1600, 'attemptBoth');
+      const med = hit && QR_MEDS.get(hit.data);
+      if (med) showResult(med);
+      else setStatus('#scan-status', hit
+        ? '这个二维码没有收录，请换一张图片。'
+        : '没有读到二维码，请选择清楚、完整的二维码照片。');
+    } catch {
+      if (epoch === photoEpoch) setStatus('#scan-status', '打不开这张照片，请试试 JPG 或 PNG 图片。');
+    } finally {
+      URL.revokeObjectURL(url);
+    }
   }
 
   /* ---------------- 事件绑定 ---------------- */
 
   function bindEvents() {
-    $('#btn-scan-home').addEventListener('click', () => go('scan'));
+    $('#btn-scan-home').addEventListener('click', openScanner);
     $('#btn-meds').addEventListener('click', () => go('meds'));
     $('#btn-family').addEventListener('click', () => go('family'));
 
     $('#btn-back').addEventListener('click', () => {
       const to = $('#btn-back').dataset.to || 'home';
       go(to);
+      if (to === 'scan') setStatus('#scan-status', '点「打开相机」继续扫码，或从相册扫码。');
     });
 
-    $('#btn-scan').addEventListener('click', startScan);
-
-    $('#btn-switch-med').addEventListener('click', () => {
-      currentIndex = (currentIndex + 1) % MEDS.length;
-      const med = MEDS[currentIndex];
-      renderScanBox(med);
-      $('#scan-ask').textContent = `框里是${med.name}`;
-      toast(`演示：换成${med.name}`);
+    $('#btn-scan').addEventListener('click', startCamera);
+    $('#btn-scan-photo').addEventListener('click', () => {
+      photoEpoch += 1;
+      stopCamera();
+      setStatus('#scan-status', '请选择一张二维码照片。');
+      $('#scan-photo').click();
     });
-
-    $('#btn-replay').addEventListener('click', () => playCardInfo(MEDS[currentIndex]));
-    $('#btn-when').addEventListener('click', () => speakWhen(MEDS[currentIndex]));
-    $('#btn-save').addEventListener('click', openSheet);
-
-    $$('.time-chip').forEach((chip) => {
-      chip.addEventListener('click', () => {
-        selectedTime = chip.dataset.time;
-        $$('.time-chip').forEach((c) => c.classList.toggle('is-on', c === chip));
-        updateSheetLabel();
-      });
+    $('#scan-photo').addEventListener('change', (event) => {
+      scanPhoto(event.target.files[0]);
+      event.target.value = '';
     });
-
-    $('#btn-confirm-yes').addEventListener('click', () => {
-      const label = TIME_LABEL[selectedTime];
-      closeSheet();
-      const save = $('#btn-save');
-      save.disabled = true;
-      save.classList.add('is-saved');
-      save.textContent = '已记在药单里';
-      toast(`记好了。${label}，我轻轻提醒您。`);
-      charState($('.xiaoan--hero'), 'is-happy', 800);
+    $('#btn-scan-again').addEventListener('click', openScanner);
+    $('#btn-ar').addEventListener('click', () => {
+      stopCamera();
+      $('#btn-flip').focus();
     });
-
-    $('#btn-confirm-no').addEventListener('click', () => {
-      closeSheet();
-      toast('好，需要的时候再叫我。');
-    });
-
-    $('#sheet').addEventListener('click', (e) => {
-      if (e.target === $('#sheet')) closeSheet();
-    });
+    $('#btn-flip').addEventListener('click', flipBox);
+    $('#btn-replay').addEventListener('click', () => playCardInfo(currentMed));
+    $('#btn-guide').addEventListener('click', nextGuide);
 
     $('#btn-demo-reminder').addEventListener('click', startReminder);
-    $('#btn-scan-confirm').addEventListener('click', () => go('scan'));
+    $('#btn-scan-confirm').addEventListener('click', openScanner);
     $('#btn-took').addEventListener('click', () => closeReminder('took'));
     $('#btn-later').addEventListener('click', () => closeReminder('later'));
 
@@ -709,8 +801,13 @@
     });
 
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) stopSpeech();
+      if (document.hidden) {
+        stopSpeech();
+        stopCamera();
+        if (currentScreen === 'scan') setStatus('#scan-status', '相机已暂停，点「打开相机」继续。');
+      }
     });
+    window.addEventListener('pagehide', stopCamera);
   }
 
   /* ---------------- 初始化 ---------------- */
@@ -720,10 +817,7 @@
     const week = '日一二三四五六'[now.getDay()];
     $('#today-label').textContent = `${now.getMonth() + 1}月${now.getDate()}日 星期${week}`;
 
-    renderScanBox(MEDS[currentIndex]);
-    renderCard(MEDS[currentIndex]);
     setupStage();
-    setupCamera();
     bindEvents();
   }
 
