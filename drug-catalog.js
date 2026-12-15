@@ -154,10 +154,32 @@ window.DrugCatalog = (() => {
     const match = candidate && names.length === 1 && names[0].name === candidate.name &&
       exactNames.length === 1 && exactNames[0].name === candidate.name &&
       strengths.size === 1 && strengths.has(candidate.mg) ? candidate : null;
-    const nameLine = raw.split(/\n+/).map((line) => line.replace(/\s+/g, '')).find((line) =>
+    const nameLines = lines.filter((line) =>
       /^[\u3400-\u9fff]{2,26}(?:片|胶囊|颗粒|注射液|口服液|滴眼液|软膏|糖浆|散|丸)$/.test(line));
-    return { match, approvals, strengths: [...strengths.values()], name: names.length ? names.map((item) => item.name).join('、') : nameLine, raw };
+    const front = approvals.length === 0 && names.length === 1 && exactNames.length === 1 &&
+      strengths.size === 1 && nameLines.every((line) =>
+        names[0].aliases.some((alias) => compactName(alias) === line))
+      ? records.find((record) => record.name === names[0].name && strengths.has(record.mg))
+      : null;
+    return {
+      match, front, approvals, strengths: [...strengths.values()],
+      name: names.length ? names.map((item) => item.name).join('、') : nameLines[0],
+      names, nameLines, strengthValues: [...strengths.keys()], raw
+    };
   }
 
-  return { inspect };
+  function matchOtherSide(front, side) {
+    if (!front || side.approvals.length !== 1) return null;
+    const record = records.find((item) => item.approval === side.approvals[0]);
+    if (!record || record.name !== front.name || record.mg !== front.mg) return null;
+    const labeled = /国\s*药\s*准\s*字\s*[:：]?\s*((?:H\s*J|S\s*J|Z\s*J|[HSZJ])(?:[ \t]*\d){8})(?![A-Z0-9])/i
+      .exec(side.raw);
+    if (!labeled || labeled[1].replace(/\s+/g, '').toUpperCase() !== record.approval ||
+        side.names.some((product) => product.name !== record.name) ||
+        side.nameLines.some((line) => !record.aliases.some((alias) => compactName(alias) === line)) ||
+        side.strengthValues.some((mg) => mg !== record.mg)) return null;
+    return record;
+  }
+
+  return { inspect, matchOtherSide };
 })();
